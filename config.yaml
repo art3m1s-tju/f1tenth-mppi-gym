@@ -1,0 +1,36 @@
+mppi:
+  T: 30
+  N: 500
+  K: 5
+  lambda_: 1.0
+  noise_std: [1.0, 0.3]
+  cvar_alpha: 0.95
+  dt: 0.05
+
+svgd:
+  num_particles: 5
+  num_iter: 10
+  lr: 0.05
+
+lp_filter:
+  cutoff_freq: 0.2
+  order: 2
+
+gp:
+  sigma_noise: 0.1
+  length_scale: 1.0
+  max_buffer: 500
+
+env:
+  wheelbase: 0.33
+  max_speed: 10.0
+  min_speed: -2.0
+  max_steering: 0.4189
+
+cost:
+  w_raceline: 5.0
+  w_v: 2.0
+  w_obs: 1000.0
+  car_width: 0.3
+  car_length: 0.6
+  target_v: 4.0

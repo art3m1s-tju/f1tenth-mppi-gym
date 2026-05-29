@@ -1,0 +1,183 @@
+--- PAGE 0 ---
+Kohei Honda1, Naoki Akai 1, Kosuke Suzuki 1,
+Mizuho Aoki 1, Hirotaka Hosogaya 1, Hiroyuki Okuda 1, and Tatsuya Suzuki 1
+using a modified Stein Variational Gradient Descent (SVGD)
+form “mode-seeking” solution that covers only the target mode,
+path-tracking and obstacle-avoidance capabilities.
+https://github.com/kohonda/proj-svg_mppi
+Path tracking and obstacle avoidance are essential ca-
+tasks become especially challenging for fast maneuvering
+timodal and rapidly shifting. To solve these tasks, sampling-
+and cost maps, in contrast to gradient-based methods [3]–[6].
+control (MPPI) [9] stands out as a promising framework be-
+distribution by analytically minimizing the Kullback-Leibler
+gradient descent) when given a sufficient number of samples.
+*This work was supported by Tateishi Science and Technology Founda-
+tion Research Grants (C) and JSPS KAKENHI Grant Number JP23KJ1067.
+of Engineering, Nagoya University, Furo-cho, Chikusa-ku, Nagoya, Aichi,
+Japan, honda.kohei.b0@s.mail.nagoya-u.ac.jp
+High path-tracking performance
+(a) Path tracking scenario
+prior distributions [10]–[14] or find mode-seeking solutions
+However, unlike MPPI, these methods cannot find the so-
+--- PAGE 1 ---
+the solution. The iterative updates degrade the convergence
+a mode-seeking action distribution in closed form, i.e., pre-
+tional Gradient Descent (SVGD) method [16]. The SVGD
+method transports the guide particles to near the peak of
+surrogate gradients. Based on the insight that the transport
+trajectory leading to the peak represents a part of the shape
+then incorporates the peak and variance of the target mode
+In summary, the main contribution of this work is as
+distribution. The mode-seeking solution is achieved in closed
+form by guiding it using a modified SVGD algorithm. Our
+world experiments, focusing on path tracking and obstacle
+avoidance tasks for a 1/10th scale vehicle 1. Empirical results
+ing the path-tracking and obstacle-avoidance performances.
+distribution in the sampling-based SOC framework, existing
+solutions. Besides learning task-specific prior distributions
+e.g., using auxiliary controllers [19]–[21], gradient descent
+surrogate gradients. This method, though, leads to a signifi-
+cessitate iterative solution updates, unlike MPPI. Moreover,
+trivial. Therefore, a mode-seeking solution is necessary for
+3) Finding a Mode-Seeking Solution: The third approach
+approach can obtain a mode-seeking solution by directly
+can obtain a mode-seeking solution without sacrificing the
+Our aim is to find a mode-seeking action distribution by
+of MPPI to be addressed in this work. Finally, we provide a
+key property of the KL divergence to address this issue.
+--- PAGE 3 ---
+seeking action distribution that covers a single target mode
+One key to finding the mode-seeking solution is to utilize
+mode-seeking solution by directly minimizing the RKL di-
+obtained in closed form, resulting in a degradation of conver-
+identified using a modified SVGD method [16].
+them by the modified SVGD method. Because the SVGD
+surrogate gradients of the optimal action distribution Q∗,
+one of the guide particles is transported to near the peak
+to the peak as Gaussian. Finally, we incorporate the peak
+A. Transport Guide Particles by the Modified SVGD method
+k}Kg−1
+k=0 ∈ RKg×T ×m in addition to the K samples used in
+particles are transported to make the RKL divergence smaller
+by applying the following gradient descent update with L
+k ← Vg
+k − ε∇Vg
+k
+DKL(Q ∥ Q∗), ∀k ∈ {0, . . . ,Kg − 1}. (9)
+definition and Jensen’s inequality as,
+k ∼Q
+k ∼Q
+k)
+k ∼Q
+k)
+gradient of (10) into (9) since the right hand side of (10)
+k),
+k. Therefore, we estimate the stochastic surrogate gradient
+k
+k
+k ∼Q
+k)
+k ∼Q
+k
+k
+k ∼Q
+k)
+k[i]
+k
+k[i]
+k[i]
+k[i] is a sample for the Monte Carlo estimation, i.e.,
+k[i] ∼ q
+k[i] | Vg
+k, Σg
+version of the update equation using the SVGD method in
+[10], with the kernel function and log-prior terms removed.
+guide particles to aggregate to some of the peaks of the
+k =
+k[l]
+l=0 ∈ RL×T ×m,k ∈ {0, . . . ,Kg − 1},
+identify the peak and variance of the target mode using the
+1) Picking a Target Mode: The guide particles transported
+to some of the peaks. Since the convergence goal of a
+gradient descent depends on the initial value, the guide
+particles can be transported to different peaks within the
+determining the peak of the target mode is simply to pick
+state cost. Therefore, the peak, as the nominal sequence ˜U
+k∗, where k∗ = argmin
+k
+k[L − 1])
+k=0 . (12)
+(the peak of the target mode) and the mean of the action
+--- PAGE 4 ---
+with the modified SVGD method
+(b) Pick up a convergence target mode
+Fig. 4. Overview of the proposed method. (a) SVG-MPPI first transports guide particles by minimizing the RKL divergence using the modified SVGD
+method. These transport trajectories of the guide particles are employed to roughly estimate a convergent target mode. (b) We then identify the peak of the
+target mode by simply taking the lowest sequence cost guide particle as a nominal sequence. (c) The variances are also roughly estimated by the Gaussian
+covariance matrices in the process. The SVG-MPPI can efficiently find a mode-seeking action distribution compared to the original MPPI (Fig. 1).
+gorithm. Our method utilizes the entire k∗th transport trajec-
+k∗ to estimate the rough variance of the target mode be-
+cause the transport trajectory leading to the peak is expected
+cally, we use a Gaussian fitting algorithm known as fast and
+k∗[0, τ,i], . . . ,Vg
+k∗[L − 1, τ,i]
+k∗[0]
+k∗[L − 1]
+case, the variance is kept to be large.
+We implemented our method for a path-tracking and
+namics predictive model F was the kinematic bicycle
+S(Vk) = ∑T =15
+2https://github.com/kohonda/proj-svg_mppi
+• Path Tracking (PT): The vehicle completed Npt laps of
+3) Evaluation Metrics: To evaluate the path-tracking and
+mance in path tracking and obstacle avoidance. In sce-
+path-tracking performance. Conversely, scenario OA,
+tional inference approach, i.e., using SVGD method [16].
+Unlike the MPPI that minimizes the FKL divergence, they
+MPPI and SVG-MPPI to keep real-time processing.
+number of random samples. To keep a calculation time of
+approximately 20 ms on a desktop PC equipped with an Intel
+SVG-MPPI at 10k, 200, 500, and 8k, respectively. Similarly,
+in the real-world experiment, 5k and 2k random samples are
+--- PAGE 6 ---
+Overall, SVG-MPPI demonstrated superior path-tracking and
+butions. Our method is capable of finding a mode-seeking
+of the MPPI solution using the SVGD method. While our
+experiments do not show any performance degradation of the
+in cases where the gradients of the optimal distribution are
+zero outside the peaks of the modes. This limitation is due
+to the fact that the SVGD method primarily tracks gradients,
+and the solution may become trapped at such terrace-like
+proposed method is not theoretically tailored for path track-
+[2] T. M. Howard, C. J. Green, A. Kelly, and D. Ferguson, “State
+robot navigation in complex environments,” Journal of Field Robotics,
+[4] J. A. Andersson, J. Gillis, G. Horn, J. B. Rawlings, and M. Diehl,
+“CasADi: a software framework for nonlinear optimization and opti-
+[5] T. Ohtsuka, “A continuation/GMRES method for fast computation of
+[6] K. Honda, H. Okuda, T. Suzuki, and A. Ito, “MPC Builder for
+[7] N. Hansen, S. D. M ¨uller, and P. Koumoutsakos, “Reducing the time
+cross-entropy method for optimization,” in Handbook of statistics .
+[9] G. Williams, P. Drews, B. Goldfain, J. M. Rehg, and E. A. Theodorou,
+International Journal of Robotics Research , vol. 39, no. 8, pp. 983–
+[12] M. Okada and T. Taniguchi, “Variational inference MPC for Bayesian
+[13] Z. Wang, O. So, J. Gibson, B. Vlahov, M. S. Gandhi, G.-H. Liu,
+[15] T. Kobayashi and K. Fukumoto, “Real-time sampling-based model
+predictive control based on reverse kullback-leibler divergence and its
+[16] Q. Liu and D. Wang, “Stein variational gradient descent: A general
+[18] J. Sacks and B. Boots, “Learning sampling distributions for model
+[19] M. S. Gandhi, B. Vlahov, J. Gibson, G. Williams, and E. A.
+[20] J. Yin, Z. Zhang, E. Theodorou, and P. Tsiotras, “Trajectory distribu-
+[21] F. Rastgar, H. Masnavi, B. Sharma, A. Aabloo, J. Swevers, and A. K.
+[22] H. Bharadhwaj, K. Xie, and F. Shkurti, “Model-predictive control
+via cross-entropy and gradient-based optimization,” in Learning for
+and T. Delbruck, “RPGD: A small-batch parallel gradient descent
+[24] D. M. Asmar, R. Senanayake, S. Manuel, and M. J. Kochenderfer,
+[26] T. Kloek and H. K. Van Dijk, “Bayesian estimates of equation
+Econometrica: Journal of the Econometric Society , pp. 1–19, 1978.
+[28] P. Fankhauser and M. Hutter, “A universal grid map library: Imple-
+[30] A. Beck and M. Teboulle, “Mirror descent and nonlinear projected
+subgradient methods for convex optimization,” Operations Research
+[31] R. Chandra, Parallel programming in OpenMP . Morgan kaufmann,
+[32] M. O’Kelly, H. Zheng, D. Karthik, and R. Mangharam, “F1TENTH:
+[33] N. Akai, “Reliable monte carlo localization for mobile robots,” Journal
