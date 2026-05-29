@@ -1,65 +1,234 @@
-# F1TENTH MPPI Gym 算法框架
+# F1TENTH MPPI Gym
 
-本项目包含一个专为 F1TENTH 自动驾驶赛车平台设计的高级模型预测路径积分 (MPPI) 控制框架。该框架基于官方的 `f110-gym` 环境开发，能够完美支持在极限动态行驶下的高精度轨迹跟踪，以及鲁棒的静态与动态避障。
+这是一个面向 F1TENTH 的 Model Predictive Path Integral Control (MPPI) 论文复现工程。当前目标不是宣称已经完整复现实验结果，而是提供一个结构清晰、可运行、可测试的代码骨架，用于逐步复现和对比以下方向：
 
-## 算法概览 (Algorithm Overview)
+- Williams et al. 2015 经典 MPPI 与 covariance-variable importance sampling
+- LP-MPPI: rollout 前对控制扰动进行低通滤波
+- GP-RA-MPPI: 输入通道不确定性建模、GP mean compensation、GP variance risk rollout
+- SVG-MPPI: guide particles、mode seeking、transport history adaptive covariance
 
-本项目实现的算法代表了“数据驱动不确定性建模”与“基于采样的模型预测控制”的最前沿融合。它严格遵循了近期关于 MPPI 改进的最新学术文献。
+当前代码可以在 `f110-gym` 中运行；如果 simulator 依赖不可用，会自动降级到内部 kinematic bicycle fallback。
 
-### 1. 结合高斯过程残差的运动学自行车模型 (Kinematic Bicycle Model with GP Residuals)
-前向仿真 (Forward Rollout) 中使用的核心预测模型是**运动学自行车模型**。尽管计算效率极高，但它天生存在仿真与现实之间的差距（Sim-to-real gap），例如在高速行驶时的轮胎侧滑。
-为了克服这个问题，我们引入了一个基于状态转移误差训练的**高斯过程 (Gaussian Process, GP)**。
-- **均值补偿 (Mean Correction):** GP 的预测均值 $\mu$ 会实时抵消自行车模型中的系统性偏差。
-- **自适应探索 (Adaptive Exploration):** GP 的预测方差 $\Sigma$ 会动态缩放 MPPI 采样的协方差矩阵，确保当模型不确定性较高时，车辆会更加主动地去扩大采样探索范围。
+## 当前状态
 
-### 2. 增强型 SVG-LP-MPPI (Enhanced SVG-LP-MPPI)
-传统的 MPPI 依赖于注入纯高斯白噪声，这会导致物理执行器（舵机/电机）的高频抖动，并在面对障碍物时发生灾难性的“平均化”行为（例如计算出了既想从左边绕又想从右边绕的动作，取平均后直接撞上障碍物）。我们通过以下方式解决了这些问题：
-- **低通滤波采样 (LP-MPPI):** 我们不再使用纯白噪声，而是将采样得到的扰动序列通过一个数字巴特沃斯低通滤波器。这确保了生成的转向和速度指令平滑且物理上可执行。
-- **Stein 变分梯度下降 (SVG-MPPI):** 当接近拓扑结构上的分叉点（如赛道中央的障碍物）时，SVGD 会被用于将少量“引导粒子 (Guide particles)”坍缩为一个绝对安全的单一模式（例如强制“从左侧绕过”）。然后，MPPI 的全局采样便会围绕这个拓扑安全的标称模式展开。
+已实现：
 
-### 3. 风险感知代价函数 (Risk-Aware Cost Formulation - CVaR)
-代价函数负责对 $N$ 条并行采样的轨迹进行评估：
-1.  **状态代价 (State Cost):** 计算与最优极速赛车线 (Raceline) 的欧氏距离和航向偏差。
-2.  **避障代价 (Obstacle Cost):** 对撞上静态赛道边界（考虑车身尺寸膨胀）或动态障碍物未来预测轨迹的路线施加极高的惩罚。
-3.  **风险感知 (CVaR):** 遵循 Risk-Aware MPPI (RA-MPPI) 论文的设定，我们不再使用标准的“期望代价”来评估分布，而是显式地计算**条件风险价值 (Conditional Value-at-Risk, CVaR)**。这意味着控制器会着重评估表现最差的那 $(1-\alpha)\%$ 的轨迹的期望代价，从而在面对低概率碰撞事件时表现得极其保守和安全。
+- 模块化包结构 `f1tenth_mppi/`
+- 经典 MPPI 信息论权重、receding horizon warm start
+- Williams 2015 special-case importance correction
+- LP-MPPI 采样前低通滤波，`cutoff_hz` 按物理 Hz 解释
+- kinematic bicycle batched rollout
+- GP input-channel residual model: `[v, delta] -> [w_v, w_delta]`
+- GP-RA-MPPI 风险子轨迹，显式使用 `Sigma_w = diag(f_sigma2(u))`
+- empirical CVaR tail mean，以及 `A*S + B*CVaR` weighted objective variant
+- SVG-MPPI guide particle transport、target mode selection、逐时间步 `2x2` adaptive covariance fitting
+- Gauss-Newton input-channel uncertainty estimator，用于离线从 transition logs 生成 GP 训练标签
+- unit tests 覆盖 MPPI 公式、CVaR、GP 通道独立性、LP sampler、SVG covariance、risk rollout、GN residual、fallback dynamics
 
-## 核心执行流程 (Execution Flow)
-1. 接收 `f110-gym` 的位姿和激光雷达 (LiDAR) 数据。
-2. 访问 GP 模型获取模型不确定性。
-3. 利用 SVGD 驱动引导粒子进行多峰值寻优 (Mode-seeking)。
-4. 采样 $N$ 个控制序列（经过低通滤波）。
-5. 使用 PyTorch 并行地对 $N$ 条轨迹进行前向仿真 (Forward Rollout)。
-6. 评估代价 (CVaR + Raceline 跟踪 + 避障)。
-7. 应用信息论权重，计算出最优控制序列。
-8. 提取 $u_0^*$ 并送入 `env.step()` 执行。
+仍需补齐：
 
-## 环境配置与运行指南 (Quick Start)
+- 真实 raceline/map boundary/LiDAR obstacle pipeline
+- 论文实验所需日志、指标、lap completion、collision rate、tracking error 等记录
+- RA-MPPI 原始约束形式 `CVaR <= Cu`
+- LP filtered correlated noise 下完整 likelihood-ratio correction
+- 真实 F1TENTH transition logs 的离线 GP 训练流程
 
-我们强烈建议使用 **Python 3.10**（无论是 Conda 还是系统环境），以获得与 PyTorch 和 Gym 的最佳兼容性。
+## 架构
 
-### 1. 环境依赖安装
-首先安装核心的深度学习与科学计算库：
-```bash
-pip install torch numpy scipy pyyaml
+```text
+.
+├── main_gym.py                 # demo/simulator entrypoint
+├── config.yaml                 # default experiment/config parameters
+├── f1tenth_mppi/
+│   ├── __init__.py
+│   ├── config.py               # config loading and validation
+│   ├── controller.py           # MPPI / LP / RA / SVG orchestration
+│   ├── costs.py                # racing cost terms
+│   ├── dynamics.py             # kinematic bicycle rollout and fallback step
+│   ├── gp.py                   # independent-channel GP residual model
+│   ├── noise.py                # LP-MPPI noise sampler
+│   └── residuals.py            # Gauss-Newton input-channel residual estimator
+├── tests/
+│   └── test_controller_formulas.py
+├── mppi_controller.py          # backward-compatible import wrapper
+├── gp_model.py                 # backward-compatible import wrapper
+├── requirements.txt
+├── requirements-f110.txt
+└── references/                 # local paper PDFs
 ```
 
-对于底层仿真环境的依赖，由于现代 pip (>=24.1) 的构建隔离机制，直接安装较旧版本的 `gym` 可能会报错。因此，请严格按照以下顺序安装：
-```bash
-# 1. 短暂降级 pip 以绕过现代元数据审查规则
-pip install "pip<24.1"
+`MPPIController` 负责组织一次控制迭代：
 
-# 2. 禁用构建隔离安装 gym==0.19.0
+1. 使用 SVG-MPPI guide particles 更新 nominal sequence 和 adaptive covariance。
+2. 采样控制扰动，并在 rollout 前做低通滤波。
+3. clamp 控制输入到车辆约束。
+4. nominal rollout 计算任务代价 `S`。
+5. risk rollout 使用 GP variance 构造 `Sigma_w` 并估计 CVaR。
+6. 使用 `A*S + B*CVaR` 得到 trajectory cost。
+7. 用 MPPI softmax 权重更新控制序列。
+8. 输出第一步控制，并平移 horizon。
+
+## 算法说明
+
+### 经典 MPPI
+
+控制序列更新采用：
+
+```text
+w_m = exp(-(S_tilde_m - beta) / lambda) / sum_j exp(...)
+U <- U + sum_m w_m * epsilon_m
+```
+
+其中 `S_tilde` 包含任务代价和 Williams 2015 special-case importance correction：
+
+```text
+0.5 * (1 - nu^-1) * eps^T R eps
++ u^T R eps
++ 0.5 * u^T R u
+```
+
+注意：当前该 correction 对 LP-filtered correlated noise 和 action clamp 后的截断分布仍是近似实现。
+
+### LP-MPPI
+
+`LowPassNoiseSampler` 先采样高斯控制扰动，再用 Butterworth filter 沿 horizon/time 维过滤。配置项：
+
+```yaml
+lp_filter:
+  cutoff_hz: 2.0
+  order: 2
+```
+
+`cutoff_hz` 使用 `fs = 1 / dt`，因此是物理频率，不是 Nyquist 归一化频率。
+
+### GP-RA-MPPI
+
+当前采用 GP-RA-MPPI 论文中的 input-channel uncertainty 形式：
+
+```text
+x_{k+1} = f(x_k, u_k + w_k)
+```
+
+`GPResidualModel` 学习：
+
+```text
+[v, delta] -> [w_v, w_delta]
+```
+
+在线 rollout 分两层：
+
+- nominal rollout: `u_bar = u - f_mu(u)`
+- risk rollout: `u_bar + delta_w`, `delta_w ~ N(0, diag(f_sigma2(u)))`
+
+真实复现时，应使用 `f1tenth_mppi.residuals.estimate_input_channel_uncertainty()` 从 `(x_k, u_k, x_{k+1})` 日志离线估计 `w_hat`，再训练 GP。`main_gym.py` 中的 mock GP 更新默认关闭。
+
+### SVG-MPPI
+
+当前实现的是 SVG-MPPI 风格的 modified guide-particle transport，不是标准 SVGD/SV-MPC。标准 SVGD 需要 kernel 和 repulsive term；本项目的 SVG-MPPI 路径使用局部采样和指数权重 surrogate update，使 guide particles 聚合到某个 mode peak。
+
+随后从 best guide particle 的 transport history 估计逐时间步 `2x2` covariance matrix sequence，并用于下一轮 LP sampling。
+
+## 配置
+
+主要配置位于 [config.yaml](config.yaml)。
+
+关键字段：
+
+- `seed`: numpy/torch random seed
+- `mppi.T`: horizon length
+- `mppi.N`: nominal rollout samples
+- `mppi.K`: risk sub-rollouts per nominal trajectory
+- `mppi.lambda_`: MPPI temperature
+- `mppi.noise_std`: base control noise std `[speed, steering]`
+- `mppi.A`, `mppi.B`: nominal cost and risk cost weights
+- `mppi.cvar_alpha`: empirical CVaR confidence level
+- `svgd.*`: guide particle transport settings
+- `lp_filter.cutoff_hz`: LP-MPPI cutoff frequency in Hz
+- `gp.mock_online_updates`: demo-only mock GP online update switch, default `false`
+- `env.*`: vehicle and f110-gym settings
+- `cost.*`: tracking, heading, velocity, obstacle, and control weights
+
+## 安装
+
+建议使用 Python 3.10。
+
+核心依赖：
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+可选安装 `f110-gym`：
+
+```bash
+source .venv/bin/activate
+pip install -r requirements-f110.txt
+
+mkdir -p .venv/src
+git clone https://github.com/f1tenth/f1tenth_gym.git .venv/src/f1tenth_gym
+pip install -e .venv/src/f1tenth_gym
+```
+
+如果旧版 `gym==0.19.0` 构建失败，可重试：
+
+```bash
 pip install gym==0.19.0 --no-build-isolation
-
-# 3. 官方 F1TENTH Gym 目前未发布至 PyPI，请从源码安装
-git clone https://github.com/f1tenth/f1tenth_gym.git
-cd f1tenth_gym
-pip install -e .
 ```
 
-### 2. 运行测试
-进入本项目目录并直接执行入口文件即可：
+## 运行
+
+运行 demo：
+
 ```bash
+source .venv/bin/activate
 python main_gym.py
 ```
-> **提示 (Fallback 机制)**：如果您遇到了难以解决的 `f110-gym` 安装问题，可以直接跳过环境依赖安装中关于 gym 的部分。直接运行 `python main_gym.py`，代码会自动降级使用内部纯数学编写的 **2D 运动学仿真引擎**，终端中依然会输出每一步 MPPI 的控制指令以及耗时！
+
+如果 `f110-gym` 初始化成功，会使用 simulator。否则会 fallback 到内部 kinematic bicycle loop。
+
+默认 simulator 地图是 `config.yaml` 中的 `env.map: vegas`。`f110-gym` 还内置 `berlin`、`skirk`、`levine`。
+
+## 测试
+
+```bash
+source .venv/bin/activate
+python -m unittest discover -s tests
+```
+
+当前测试覆盖：
+
+- MPPI importance correction
+- CVaR tail mean
+- independent-channel GP mean/variance
+- LP sampler shape and covariance sequence input
+- SVG adaptive covariance sequence
+- explicit GP variance risk rollout
+- kinematic fallback consistency
+- Gauss-Newton input-channel uncertainty recovery
+
+## 开发说明
+
+`mppi_controller.py` 和 `gp_model.py` 只是兼容旧导入路径。新代码应优先从 `f1tenth_mppi` 导入：
+
+```python
+from f1tenth_mppi import MPPIController, KinematicBicycleDynamics, load_config
+```
+
+当前 `main_gym.py` 是 demo runner，不是最终论文实验 runner。后续建议新增 `experiments/` 或 `scripts/` 来管理：
+
+- raceline/map loading
+- logged transition dataset processing
+- GP offline training
+- ablation experiments: MPPI, LP-MPPI, RA-MPPI, GP-RA-MPPI, SVG-MPPI
+- metrics and result serialization
+
+## References
+
+本仓库的 `references/` 目录包含当前实现所参考的论文 PDF。主要参考：
+
+- Model Predictive Path Integral Control using Covariance Variable Importance Sampling
+- Low-pass sampling in Model Predictive Path Integral Control
+- Performance Enhanced Risk-Aware MPPI Using Gaussian Process for Robust Mobile Robot Control
+- Stein Variational Guided Model Predictive Path Integral Control

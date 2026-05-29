@@ -14,3 +14,4 @@ venv/
 # Subagent text extraction scratchpads
 extract_*.py
 *.txt
+!requirements*.txt

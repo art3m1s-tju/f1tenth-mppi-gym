@@ -1,9 +1,14 @@
+seed: 12345
+
 mppi:
   T: 30
   N: 500
   K: 5
   lambda_: 1.0
   noise_std: [1.0, 0.3]
+  sampling_variance_scale: 1.0
+  A: 0.1
+  B: 0.9
   cvar_alpha: 0.95
   dt: 0.05
 
@@ -11,26 +16,37 @@ svgd:
   num_particles: 5
   num_iter: 10
   lr: 0.05
+  local_samples: 32
+  local_noise_std: [1.0, 0.3]
 
 lp_filter:
-  cutoff_freq: 0.2
+  cutoff_hz: 2.0
   order: 2
 
 gp:
   sigma_noise: 0.1
   length_scale: 1.0
   max_buffer: 500
+  mock_online_updates: false
 
 env:
   wheelbase: 0.33
+  velocity_gain: 5.0
+  map: vegas
+  map_ext: .png
+  num_agents: 1
+  initial_pose: [0.0, -10.0, 0.0]
+  max_steps: 200
   max_speed: 10.0
   min_speed: -2.0
   max_steering: 0.4189
 
 cost:
   w_raceline: 5.0
+  w_heading: 1.0
   w_v: 2.0
   w_obs: 1000.0
+  w_control: [1.0, 1.0]
   car_width: 0.3
   car_length: 0.6
   target_v: 4.0
