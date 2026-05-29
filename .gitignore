@@ -1,0 +1,16 @@
+# Python artifact and cache directories
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+
+# macOS directory attributes
+.DS_Store
+
+# Subagent text extraction scratchpads
+extract_*.py
+*.txt

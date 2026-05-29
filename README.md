@@ -32,3 +32,34 @@ The cost function evaluates each of the $N$ parallel trajectories:
 6. Evaluate Costs (CVaR + Raceline + Obstacles).
 7. Apply information-theoretic weighting to get optimal control sequence.
 8. Execute $u_0^*$ in `env.step()`.
+
+## 环境配置与运行指南 (Quick Start)
+
+我们强烈建议使用 **Python 3.10**（无论是 Conda 还是系统环境），以获得与 PyTorch 和 Gym 的最佳兼容性。
+
+### 1. 环境依赖安装
+首先安装核心的深度学习与科学计算库：
+```bash
+pip install torch numpy scipy pyyaml
+```
+
+对于底层仿真环境的依赖，由于现代 pip (>=24.1) 的构建隔离机制，直接安装较旧版本的 `gym` 可能会报错。因此，请严格按照以下顺序安装：
+```bash
+# 1. 短暂降级 pip 以绕过现代元数据审查规则
+pip install "pip<24.1"
+
+# 2. 禁用构建隔离安装 gym==0.19.0
+pip install gym==0.19.0 --no-build-isolation
+
+# 3. 官方 F1TENTH Gym 目前未发布至 PyPI，请从源码安装
+git clone https://github.com/f1tenth/f1tenth_gym.git
+cd f1tenth_gym
+pip install -e .
+```
+
+### 2. 运行测试
+进入本项目目录并直接执行入口文件即可：
+```bash
+python main_gym.py
+```
+> **提示 (Fallback 机制)**：如果您遇到了难以解决的 `f110-gym` 安装问题，可以直接跳过环境依赖安装中关于 gym 的部分。直接运行 `python main_gym.py`，代码会自动降级使用内部纯数学编写的 **2D 运动学仿真引擎**，终端中依然会输出每一步 MPPI 的控制指令以及耗时！
